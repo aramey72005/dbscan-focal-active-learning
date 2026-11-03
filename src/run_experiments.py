@@ -76,19 +76,20 @@ def fit_final(Z_train, y_train, Z_val, y_val, seed):
         scoring="f1",
         cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=seed),
     ).fit(Z_train, y_train)
-    val_f1 = f1_score(y_val, search.best_estimator_.predict(Z_val))
+    val_f1 = float(f1_score(y_val, search.best_estimator_.predict(Z_val)))
     return val_f1, search.best_estimator_, search.best_params_
 
 
 def evaluate(model, Z, y):
     pred = model.predict(Z)
     prob = model.predict_proba(Z)[:, 1]
+    # float(): older scikit-learn returns numpy scalars, which print as np.float64(...)
     return {
-        "accuracy": accuracy_score(y, pred),
-        "precision": precision_score(y, pred, zero_division=0),
-        "recall": recall_score(y, pred),
-        "f1": f1_score(y, pred),
-        "pr_auc": average_precision_score(y, prob),
+        "accuracy": float(accuracy_score(y, pred)),
+        "precision": float(precision_score(y, pred, zero_division=0)),
+        "recall": float(recall_score(y, pred)),
+        "f1": float(f1_score(y, pred)),
+        "pr_auc": float(average_precision_score(y, prob)),
     }
 
 
