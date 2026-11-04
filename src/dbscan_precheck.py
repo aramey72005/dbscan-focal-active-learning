@@ -6,7 +6,13 @@ does it just split the data along category combinations?
     python src/preprocess.py        # once, to create data/processed/
     python src/dbscan_precheck.py
 
-Writes results/precheck/: k-distance plot, grid results CSV, and summary JSON.
+Writes results/precheck/:
+    k_distance.png, dbscan_grid.csv   coarse grid around the k-distance knee (spec setup)
+    dbscan_fine_sweep.csv             finer eps steps through the noise -> one-cluster transition
+    hdbscan_check.csv                 HDBSCAN, which needs no single eps
+    cluster_makeup.csv                what defines the largest clusters at two eps values
+    option_a_grid.csv                 FINDINGS option A: cluster on continuous features only
+    summary.json
 """
 
 import json
@@ -18,7 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.cluster import DBSCAN, KMeans
+from sklearn.cluster import DBSCAN, HDBSCAN, KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import normalize
@@ -35,13 +41,16 @@ MAX_NOISE = 0.10
 MIN_CLUSTERS = 20
 # Features that take only a few values; their combinations are the "category strata".
 DISCRETE = ["gender", "hypertension", "heart_disease", "smoking_history"]
+CONTINUOUS = ["age", "bmi", "HbA1c_level", "blood_glucose_level"]
 
 
-def load_dev():
+def load_dev(features=FEATURES, l2=True):
     pool = pd.read_csv(DATA_DIR / "pool.csv")
     ids = pd.read_csv(DATA_DIR / "dev_subset_ids.csv")["row_id"]
     dev = pool[pool["row_id"].isin(ids)].reset_index(drop=True)
-    X = normalize(dev[[f"z_{f}" for f in FEATURES]].to_numpy())  # L2 rows, as in spec §3-4
+    X = dev[[f"z_{f}" for f in features]].to_numpy()
+    if l2:
+        X = normalize(X)  # L2 rows, as in spec §3-4
     strata = dev[DISCRETE].astype(int).astype(str).agg("-".join, axis=1)
     return dev, X, pd.factorize(strata)[0]
 
@@ -93,6 +102,24 @@ def describe(labels, X, strata, y):
     }
 
 
+def dbscan_grid(X, strata, y, knees, multipliers, ks=MIN_SAMPLES_GRID):
+    rows = []
+    for k in ks:
+        knee_k = knees[k] if k in knees else knee(k_distances(X, k))
+        for m in multipliers:
+            eps = knee_k * m
+            labels = DBSCAN(eps=eps, min_samples=k).fit_predict(X)
+            rows.append({"min_samples": k, "eps_mult": m, "eps": round(eps, 4), **describe(labels, X, strata, y)})
+    return pd.DataFrame(rows)
+
+
+def spec_rule(grid):
+    """Spec §4 rule: among settings with noise <= 10% and >= 20 clusters, best silhouette."""
+    ok = grid[(grid.noise_rate <= MAX_NOISE) & (grid.n_clusters >= MIN_CLUSTERS)]
+    pick = ok.sort_values("silhouette", ascending=False).iloc[0].to_dict() if len(ok) else None
+    return int(len(ok)), pick
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     dev, X, strata = load_dev()
@@ -126,25 +153,49 @@ def main():
     summary["knee_eps"] = {str(k): round(v, 4) for k, v in knees.items()}
 
     # DBSCAN grid around each knee.
-    rows = []
-    for k in MIN_SAMPLES_GRID:
-        for m in EPS_MULTIPLIERS:
-            eps = knees[k] * m
-            labels = DBSCAN(eps=eps, min_samples=k).fit_predict(X)
-            rows.append({"min_samples": k, "eps_mult": m, "eps": round(eps, 4), **describe(labels, X, strata, y)})
-            print(rows[-1])
-    grid = pd.DataFrame(rows)
+    grid = dbscan_grid(X, strata, y, knees, EPS_MULTIPLIERS)
     grid.to_csv(OUT_DIR / "dbscan_grid.csv", index=False)
+    summary["settings_passing_spec_rule"], summary["spec_rule_pick"] = spec_rule(grid)
 
-    ok = grid[(grid.noise_rate <= MAX_NOISE) & (grid.n_clusters >= MIN_CLUSTERS)]
-    summary["settings_passing_spec_rule"] = int(len(ok))
-    summary["spec_rule_pick"] = (
-        ok.sort_values("silhouette", ascending=False).iloc[0].to_dict() if len(ok) else None
-    )
+    # Finer eps steps through the range where noise collapses into one big cluster.
+    fine = dbscan_grid(X, strata, y, knees, np.round(np.arange(0.5, 1.21, 0.05), 2), ks=[4, 8, 16])
+    fine.to_csv(OUT_DIR / "dbscan_fine_sweep.csv", index=False)
+    summary["fine_sweep_passing_spec_rule"], summary["fine_sweep_spec_rule_pick"] = spec_rule(fine)
+
+    # HDBSCAN handles varying density without a single eps.
+    hd = []
+    for mcs in [8, 16, 32, 64]:
+        for ms in [None, 4]:
+            labels = HDBSCAN(min_cluster_size=mcs, min_samples=ms, copy=True).fit_predict(X)
+            hd.append({"min_cluster_size": mcs, "min_samples": ms or mcs, **describe(labels, X, strata, y)})
+    pd.DataFrame(hd).to_csv(OUT_DIR / "hdbscan_check.csv", index=False)
+
+    # What the largest clusters are made of, at the k=16 knee and slightly below it.
+    makeup = []
+    for m in [1.0, 0.75]:
+        labels = DBSCAN(eps=knees[16] * m, min_samples=16).fit_predict(X)
+        g = dev.assign(cluster=labels).groupby("cluster").agg(
+            n=("cluster", "size"), **{f: (f, "mean") for f in ["gender", "hypertension", "heart_disease", "age", TARGET]}
+        )
+        makeup.append(g.sort_values("n", ascending=False).head(8).round(2).assign(eps=round(knees[16] * m, 4)))
+    pd.concat(makeup).reset_index().to_csv(OUT_DIR / "cluster_makeup.csv", index=False)
 
     # K-Means reference at k=200 (scaled down from the full pool is not needed for this check).
     km = KMeans(n_clusters=200, n_init=10, random_state=SEED).fit_predict(X)
     summary["kmeans_200_reference"] = describe(km, X, strata, y)
+
+    # FINDINGS option A: cluster on the 4 continuous features only, in the spec's cosine
+    # space (L2-normalized) and in plain z-score space.
+    rows = []
+    for space, l2 in [("cosine", True), ("euclidean", False)]:
+        _, Xa, _ = load_dev(CONTINUOUS, l2=l2)
+        knees_a = {k: knee(k_distances(Xa, k)) for k in MIN_SAMPLES_GRID}
+        rows.append(dbscan_grid(Xa, strata, y, knees_a, EPS_MULTIPLIERS).assign(space=space))
+        km = KMeans(n_clusters=200, n_init=10, random_state=SEED).fit_predict(Xa)
+        summary[f"option_a_kmeans_200_{space}"] = describe(km, Xa, strata, y)
+    option_a = pd.concat(rows)
+    option_a.to_csv(OUT_DIR / "option_a_grid.csv", index=False)
+    summary["option_a_passing_spec_rule"], summary["option_a_spec_rule_pick"] = spec_rule(option_a)
 
     (OUT_DIR / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
     print(json.dumps(summary, indent=2, default=float))
