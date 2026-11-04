@@ -1,0 +1,6 @@
+,accuracy,accuracy,precision,precision,recall,recall,f1,f1,pr_auc,pr_auc,diabetic_share_train,diabetic_share_train,total_s,total_s
+,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std
+run,,,,,,,,,,,,,,
+R4,0.9635,0.0004,0.9469,0.0082,0.496,0.0015,0.651,0.0028,0.7518,0.0021,0.3078,0.002,72.68,24.158
+R5,0.9631,0.0008,0.9366,0.0235,0.496,0.0037,0.6484,0.0045,0.7467,0.0061,0.3072,0.0012,62.66,17.4592
+R5b,0.9634,0.0005,0.9424,0.0178,0.4966,0.0031,0.6504,0.002,0.7484,0.003,0.3071,0.0009,47.38,26.9143
