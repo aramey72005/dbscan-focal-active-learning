@@ -58,6 +58,10 @@ See [docs/project_overview.md](docs/project_overview.md) for the full experiment
 
 [`notebooks/01_kmeans_baseline_ar.ipynb`](notebooks/01_kmeans_baseline_ar.ipynb) runs the replication of the paper's K-Means model (R3 and R4) from `src/` and plots the results. No local setup is needed: [open it in Colab](https://colab.research.google.com/github/aramey72005/dbscan-focal-active-learning/blob/main/notebooks/01_kmeans_baseline_ar.ipynb), then choose *Runtime → Run all*.
 
+## Compare DBSCAN with the baseline in Colab
+
+[`notebooks/02_dbscan_vs_kmeans_ar.ipynb`](notebooks/02_dbscan_vs_kmeans_ar.ipynb) runs our DBSCAN focal selection (R5, R5b) next to the paper's K-Means model (R4) and plots the comparison: [open it in Colab](https://colab.research.google.com/github/aramey72005/dbscan-focal-active-learning/blob/main/notebooks/02_dbscan_vs_kmeans_ar.ipynb).
+
 ## Reference
 
 Zhang W, Xia Z, Cai G, Wang J, Dong X (2025). *Enhancing diabetes risk prediction through focal active learning and machine learning models.* PLoS One 20(7): e0327120. https://doi.org/10.1371/journal.pone.0327120

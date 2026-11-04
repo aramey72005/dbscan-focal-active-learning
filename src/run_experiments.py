@@ -3,12 +3,16 @@
     python src/run_experiments.py                    # R1-R4, seeds 0-4, full pool
     python src/run_experiments.py --dev              # same, on the 10,000-row dev subset
     python src/run_experiments.py --runs R3 --seeds 0
+    python src/run_experiments.py --runs R4 R5 R5b --out-name dbscan
 
 Runs:
-    R1  LightGBM on every pool label (no active learning)
-    R2  random 20% of the pool
-    R3  K-Means focal AL, `paper` variant (replication check vs. Table 3)
-    R4  K-Means focal AL, `realistic` variant (baseline for the DBSCAN comparison)
+    R1   LightGBM on every pool label (no active learning)
+    R2   random 20% of the pool
+    R3   K-Means focal AL, `paper` variant (replication check vs. Table 3)
+    R4   K-Means focal AL, `realistic` variant (baseline for the DBSCAN comparison)
+    R5   DBSCAN focal AL, `realistic` variant, with noise foci (our proposed method)
+    R5b  same as R5 with no noise foci (shows whether the noise foci are what helps)
+    R6   DBSCAN focal AL, `paper` variant (compare with R3)
 
 Each finished run is appended to runs.csv straight away, so a long job keeps
 its progress; summary.csv holds mean and std across seeds.
@@ -42,7 +46,11 @@ RUNS = {
     "R2": {"sampler": "random"},
     "R3": {"sampler": "focal", "method": "kmeans", "variant": "paper"},
     "R4": {"sampler": "focal", "method": "kmeans", "variant": "realistic"},
+    "R5": {"sampler": "focal", "method": "dbscan", "variant": "realistic"},
+    "R5b": {"sampler": "focal", "method": "dbscan_no_noise", "variant": "realistic"},
+    "R6": {"sampler": "focal", "method": "dbscan", "variant": "paper"},
 }
+BASELINE_RUNS = ["R1", "R2", "R3", "R4"]
 # Spec §5: the same small grid for every run (the paper does not give its grid).
 GRID = {"n_estimators": [200, 500], "max_depth": [-1, 6], "learning_rate": [0.05, 0.1]}
 PAPER_TABLE3 = {"accuracy": 0.9741, "precision": 0.9806, "recall": 0.9470, "f1": 0.9632}
@@ -58,13 +66,15 @@ def load(dev):
     return [(d[Z_COLS].to_numpy(), d[TARGET].to_numpy()) for d in (pool, val, test)]
 
 
-def training_rows(spec, Z, y, seed, al_log):
+def training_rows(spec, Z, y, seed, al_log, foci_info):
     if spec["sampler"] == "full":
         return np.arange(len(y))
     if spec["sampler"] == "random":
         rng = np.random.default_rng(seed)
         return rng.choice(len(y), size=int(BUDGET_FRACTION * len(y)), replace=False)
-    foci = select_foci(spec["method"], Z, seed=seed)
+    foci = select_foci(spec["method"], Z, seed=seed, info=foci_info)
+    # Labels are only used here to report on the foci, not to choose them.
+    foci_info.update(foci=foci.tolist(), foci_diabetic_share=round(float(y[foci].mean()), 4))
     return run_focal_al(Z, y, foci, spec["variant"], seed=seed, log=al_log)
 
 
@@ -95,13 +105,14 @@ def evaluate(model, Z, y):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--runs", nargs="+", default=list(RUNS), choices=list(RUNS))
+    parser.add_argument("--runs", nargs="+", default=BASELINE_RUNS, choices=list(RUNS))
     parser.add_argument("--seeds", nargs="+", type=int, default=SEEDS)
     parser.add_argument("--dev", action="store_true", help="use the dev subset as the pool")
+    parser.add_argument("--out-name", default="replication", help="folder under results/")
     args = parser.parse_args()
 
-    out_dir = ROOT / "results" / ("replication_dev" if args.dev else "replication")
-    for sub in ("al_logs", "test_probs"):
+    out_dir = ROOT / "results" / (f"{args.out_name}_dev" if args.dev else args.out_name)
+    for sub in ("al_logs", "test_probs", "foci_info"):
         (out_dir / sub).mkdir(parents=True, exist_ok=True)
     runs_path = out_dir / "runs.csv"
 
@@ -111,8 +122,8 @@ def main():
     for run, seed in itertools.product(args.runs, args.seeds):
         spec = RUNS[run]
         start = time.perf_counter()
-        al_log = []
-        rows = training_rows(spec, Z, y, seed, al_log)
+        al_log, foci_info = [], {}
+        rows = training_rows(spec, Z, y, seed, al_log, foci_info)
         sample_s = time.perf_counter() - start
         val_f1, model, params = fit_final(Z[rows], y[rows], Z_val, y_val, seed)
         result = {
@@ -128,6 +139,7 @@ def main():
         }
         if al_log:
             (out_dir / "al_logs" / f"{run}_seed{seed}.json").write_text(json.dumps(al_log))
+            (out_dir / "foci_info" / f"{run}_seed{seed}.json").write_text(json.dumps(foci_info))
         # Test-set P(diabetic), row-aligned with test.csv, for confusion matrices and PR/ROC curves.
         np.save(out_dir / "test_probs" / f"{run}_seed{seed}.npy", model.predict_proba(Z_test)[:, 1])
         pd.DataFrame([result]).to_csv(runs_path, mode="a", header=not runs_path.exists(), index=False)

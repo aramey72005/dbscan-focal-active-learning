@@ -26,9 +26,9 @@ import numpy as np
 import pandas as pd
 from sklearn.cluster import DBSCAN, HDBSCAN, KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
-from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import normalize
 
+from focal import k_distances, knee
 from preprocess import FEATURES, OUT_DIR as DATA_DIR, ROOT, TARGET
 
 OUT_DIR = ROOT / "results" / "precheck"
@@ -53,19 +53,6 @@ def load_dev(features=FEATURES, l2=True):
         X = normalize(X)  # L2 rows, as in spec §3-4
     strata = dev[DISCRETE].astype(int).astype(str).agg("-".join, axis=1)
     return dev, X, pd.factorize(strata)[0]
-
-
-def k_distances(X, k):
-    # n_neighbors=k includes the point itself, matching how sklearn's DBSCAN counts min_samples.
-    dist, _ = NearestNeighbors(n_neighbors=k).fit(X).kneighbors(X)
-    return np.sort(dist[:, -1])
-
-
-def knee(sorted_d):
-    """Point farthest from the straight line joining the curve's ends."""
-    x = np.linspace(0, 1, len(sorted_d))
-    y = (sorted_d - sorted_d[0]) / (sorted_d[-1] - sorted_d[0])
-    return float(sorted_d[np.argmax(x - y)])
 
 
 def stratum_purity(labels, strata):
