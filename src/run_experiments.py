@@ -4,6 +4,7 @@
     python src/run_experiments.py --dev              # same, on the 10,000-row dev subset
     python src/run_experiments.py --runs R3 --seeds 0
     python src/run_experiments.py --runs R4 R5 R5b --out-name dbscan
+    python src/run_experiments.py --runs KM-iter DB-iter KM-k50 DB-k50 --out-name sweep
 
 Runs:
     R1   LightGBM on every pool label (no active learning)
@@ -13,6 +14,8 @@ Runs:
     R5   DBSCAN focal AL, `realistic` variant, with noise foci (our proposed method)
     R5b  same as R5 with no noise foci (shows whether the noise foci are what helps)
     R6   DBSCAN focal AL, `paper` variant (compare with R3)
+    KM-k<n>, DB-k<n>     R4 and R5 with n foci instead of 200 (ablation on k)
+    KM-iter, DB-iter     R4 and R5, re-selecting the foci from the unlabeled rows each round
 
 Each finished run is appended to runs.csv straight away, so a long job keeps
 its progress; summary.csv holds mean and std across seeds.
@@ -36,7 +39,7 @@ from sklearn.metrics import (
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 
 from active_learning import BUDGET_FRACTION, run_focal_al
-from focal import select_foci
+from focal import N_FOCI, select_foci
 from preprocess import FEATURES, OUT_DIR as DATA_DIR, ROOT, TARGET
 
 Z_COLS = [f"z_{f}" for f in FEATURES]
@@ -51,6 +54,12 @@ RUNS = {
     "R6": {"sampler": "focal", "method": "dbscan", "variant": "paper"},
 }
 BASELINE_RUNS = ["R1", "R2", "R3", "R4"]
+FOCI_COUNTS = [50, 100, 500, 1000, 2000]  # k = 200 is R4 and R5
+for k in FOCI_COUNTS:
+    RUNS[f"KM-k{k}"] = {**RUNS["R4"], "n_foci": k}
+    RUNS[f"DB-k{k}"] = {**RUNS["R5"], "n_foci": k}
+RUNS["KM-iter"] = {**RUNS["R4"], "refresh": True}
+RUNS["DB-iter"] = {**RUNS["R5"], "refresh": True}
 # Spec §5: the same small grid for every run (the paper does not give its grid).
 GRID = {"n_estimators": [200, 500], "max_depth": [-1, 6], "learning_rate": [0.05, 0.1]}
 PAPER_TABLE3 = {"accuracy": 0.9741, "precision": 0.9806, "recall": 0.9470, "f1": 0.9632}
@@ -72,10 +81,15 @@ def training_rows(spec, Z, y, seed, al_log, foci_info):
     if spec["sampler"] == "random":
         rng = np.random.default_rng(seed)
         return rng.choice(len(y), size=int(BUDGET_FRACTION * len(y)), replace=False)
-    foci = select_foci(spec["method"], Z, seed=seed, info=foci_info)
+    n_foci = spec.get("n_foci", N_FOCI)
+    foci = select_foci(spec["method"], Z, n_foci=n_foci, seed=seed, info=foci_info)
     # Labels are only used here to report on the foci, not to choose them.
     foci_info.update(foci=foci.tolist(), foci_diabetic_share=round(float(y[foci].mean()), 4))
-    return run_focal_al(Z, y, foci, spec["variant"], seed=seed, log=al_log)
+    refresh = None
+    if spec.get("refresh"):
+        # n_init=1: one K-Means start per round, since the loop re-clusters about 20 times.
+        refresh = lambda Z_u, rnd: select_foci(spec["method"], Z_u, n_foci=n_foci, seed=seed + rnd, n_init=1)
+    return run_focal_al(Z, y, foci, spec["variant"], seed=seed, log=al_log, refresh_foci=refresh)
 
 
 def fit_final(Z_train, y_train, Z_val, y_val, seed):

@@ -21,18 +21,18 @@ N_FOCI = 200  # paper p. 11, 17
 # DBSCAN arm (results/precheck/FINDINGS.md, options A + C).
 DBSCAN_INPUT = [FEATURES.index(f) for f in CONTINUOUS]  # clustering input: continuous features
 DBSCAN_MIN_SAMPLES = 16
-NOISE_FOCI = 50  # of the 200; the rest come from clusters
+NOISE_FOCI_SHARE = 0.25  # 50 of the 200; the rest come from clusters
 MEDOID_SAMPLE = 2_000
 
 
-def kmeans_foci(Z, n_foci=N_FOCI, seed=0):
+def kmeans_foci(Z, n_foci=N_FOCI, seed=0, n_init=10):
     """Paper's method (Eq. 2-5): cosine K-Means, then the real sample closest to each centroid.
 
     Rows are L2-normalized first; on unit vectors, Euclidean K-Means ranks points
     the same way cosine similarity does.
     """
     X = normalize(Z)
-    km = KMeans(n_clusters=n_foci, n_init=10, random_state=seed).fit(X)
+    km = KMeans(n_clusters=n_foci, n_init=n_init, random_state=seed).fit(X)
     centroids = normalize(km.cluster_centers_)
 
     foci = []
@@ -87,13 +87,15 @@ def allocate(sizes, n):
     return quota
 
 
-def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=NOISE_FOCI, info=None):
+def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=None, info=None):
     """Our method: DBSCAN on the continuous features in z-score space (spec §4).
 
-    Exactly n_foci: up to n_noise spread-out noise points, the rest shared across
-    clusters by size (each cluster's medoid, then its most spread-out points).
-    Labels are never used. eps is the k-distance knee of the pool.
+    Exactly n_foci: up to n_noise spread-out noise points (default 25% of n_foci),
+    the rest shared across clusters by size (each cluster's medoid, then its most
+    spread-out points). Labels are never used. eps is the k-distance knee of the pool.
     """
+    if n_noise is None:
+        n_noise = int(n_foci * NOISE_FOCI_SHARE)
     X = Z[:, DBSCAN_INPUT]
     eps = knee(k_distances(X, DBSCAN_MIN_SAMPLES))
     labels = DBSCAN(eps=eps, min_samples=DBSCAN_MIN_SAMPLES).fit_predict(X)
@@ -130,8 +132,8 @@ METHODS = {
 }
 
 
-def select_foci(method, Z, n_foci=N_FOCI, seed=0, info=None):
-    kwargs = {} if method == "kmeans" else {"info": info}
+def select_foci(method, Z, n_foci=N_FOCI, seed=0, info=None, n_init=10):
+    kwargs = {"n_init": n_init} if method == "kmeans" else {"info": info}
     foci = METHODS[method](Z, n_foci=n_foci, seed=seed, **kwargs)
     if len(set(foci)) != n_foci:
         raise ValueError(f"{method} returned {len(set(foci))} unique foci, expected {n_foci}")
