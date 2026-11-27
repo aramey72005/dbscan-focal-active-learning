@@ -10,6 +10,7 @@ from functools import partial
 
 import numpy as np
 from sklearn.cluster import DBSCAN, KMeans
+from sklearn.mixture import GaussianMixture
 from sklearn.metrics import pairwise_distances
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import normalize
@@ -125,7 +126,49 @@ def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=None, info=None):
     return np.concatenate(foci)
 
 
+def gmm_foci(Z, n_foci=N_FOCI, seed=0, info=None):
+    """Alternative: Gaussian mixture with n_foci components, the paper's other suggestion.
+
+    Same input as K-Means (all features, L2-normalized rows), but each component is an
+    ellipse with its own covariance. Each focus is the real point assigned to a component
+    that is closest to its mean in Mahalanobis distance; a component with no assigned
+    points takes the unchosen point it is most responsible for.
+    """
+    X = normalize(Z)
+    gmm = GaussianMixture(n_components=n_foci, covariance_type="full", reg_covar=1e-3, random_state=seed).fit(X)
+    labels = gmm.predict(X)
+    chosen = np.zeros(len(X), dtype=bool)
+    foci = []
+    empty = []
+    for c in range(n_foci):
+        members = np.flatnonzero(labels == c)
+        if len(members) == 0:
+            empty.append(c)
+            continue
+        y = (X[members] - gmm.means_[c]) @ gmm.precisions_cholesky_[c]
+        f = members[np.argmin((y**2).sum(axis=1))]
+        foci.append(f)
+        chosen[f] = True
+    if empty:
+        resp = gmm.predict_proba(X)
+        for c in empty:
+            r = np.where(chosen, -1, resp[:, c])
+            f = int(np.argmax(r))
+            foci.append(f)
+            chosen[f] = True
+    if info is not None:
+        info.update(empty_components=len(empty), converged=bool(gmm.converged_))
+    return np.asarray(foci)
+
+
+def random_foci(Z, n_foci=N_FOCI, seed=0, info=None):
+    """Control: n_foci rows picked uniformly at random, with no clustering."""
+    return np.random.default_rng(seed).choice(len(Z), size=n_foci, replace=False)
+
+
 METHODS = {
+    "random": random_foci,
+    "gmm": gmm_foci,
     "kmeans": kmeans_foci,
     "dbscan": dbscan_foci,
     "dbscan_no_noise": partial(dbscan_foci, n_noise=0),

@@ -14,6 +14,8 @@ Runs:
     R5   DBSCAN focal AL, `realistic` variant, with noise foci (our proposed method)
     R5b  same as R5 with no noise foci (shows whether the noise foci are what helps)
     R6   DBSCAN focal AL, `paper` variant (compare with R3)
+    RND  random foci, then the same loop as R4 (does pre-clustering help at all?)
+    GMM  Gaussian mixture foci on the same input as K-Means, then the same loop as R4
     KM-k<n>, DB-k<n>     R4 and R5 with n foci instead of 200 (ablation on k)
     KM-iter, DB-iter     R4 and R5, re-selecting the foci from the unlabeled rows each round
 
@@ -52,6 +54,8 @@ RUNS = {
     "R5": {"sampler": "focal", "method": "dbscan", "variant": "realistic"},
     "R5b": {"sampler": "focal", "method": "dbscan_no_noise", "variant": "realistic"},
     "R6": {"sampler": "focal", "method": "dbscan", "variant": "paper"},
+    "RND": {"sampler": "focal", "method": "random", "variant": "realistic"},
+    "GMM": {"sampler": "focal", "method": "gmm", "variant": "realistic"},
 }
 BASELINE_RUNS = ["R1", "R2", "R3", "R4"]
 FOCI_COUNTS = [50, 100, 500, 1000, 2000]  # k = 200 is R4 and R5
