@@ -11,7 +11,8 @@ Checklist for finishing the project, based on the instructor's proposal feedback
 - [ ] **Agglomerative foci** (optional). A third clustering method, 5 seeds. *(feedback: try other algorithms)*
 - [x] **DBSCAN `min_samples` check.** Rerun DBSCAN with `min_samples` = 8 (2 × 4 features) to see if 16 matters. *(presentation question: where did hyperparameters come from)*
   Result (`results/alternatives/`, run `DB-ms8`): on the full pool, 32 clusters and 3.6% noise (vs. 16 clusters and 3.2% with 16); foci about 23% diabetic. Recall 0.496, F1 0.652, PR-AUC 0.751, the same as R5 (F1 0.648) and R4 (F1 0.651); no difference is significant (p > 0.1). The choice of 16 doesn't affect the conclusion.
-- [ ] **Small label budget** (optional). Stop at about 1,000 labels to see if foci matter more with fewer labels.
+- [x] **Small label budget** (optional). Stop at about 1,000 labels to see if foci matter more with fewer labels.
+  Result (`results/small_budget/`): K-Means, DBSCAN, GMM and random foci, 5 seeds each, 1,000 labels. F1 0.636–0.652 and recall 0.486–0.501; no clustering method beats random. DBSCAN's labeled set stays 49% diabetic (others 30–32%), yet its scores don't improve; its recall is 0.009 below random (p = 0.014, unadjusted). GMM is unstable at this budget (F1 std 0.029). Fewer labels lowers PR-AUC (about 0.69 vs. 0.75), so the budget matters but the focal selection method still doesn't.
 - [ ] **Second dataset** (optional). PIMA: ceiling first, then DBSCAN pre-check, then K-Means vs. DBSCAN vs. random.
 - [ ] **Update the comparison notebook and slide** with the new runs.
 

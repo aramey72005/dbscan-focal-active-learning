@@ -51,7 +51,7 @@ def score_unlabeled(Z_u, Z_foci, weights, p_diabetic, y_u, variant):
     return ALPHA * minmax(similarity) + BETA * minmax(uncertainty) + GAMMA * minmax(minority)
 
 
-def run_focal_al(Z, y, foci, variant, seed=0, log=None, refresh_foci=None):
+def run_focal_al(Z, y, foci, variant, seed=0, log=None, refresh_foci=None, budget=None):
     """Return the pool row positions of the final labeled sub-pool L.
 
     Z: standardized pool features (n x 8). y: pool labels. foci: row positions from focal.py.
@@ -60,11 +60,12 @@ def run_focal_al(Z, y, foci, variant, seed=0, log=None, refresh_foci=None):
     refresh_foci(Z_u, rnd), if given, re-selects foci from the unlabeled rows from
     round 2 on; they replace the foci in the similarity term, and their labels stay hidden.
     The paper keeps its foci fixed, so the baseline runs leave this off.
+    budget, if given, replaces the paper's 20%-of-pool label count.
     """
     if variant not in VARIANTS:
         raise ValueError(f"variant must be one of {VARIANTS}")
     n = len(y)
-    budget = int(BUDGET_FRACTION * n)
+    budget = budget or int(BUDGET_FRACTION * n)
     labeled = np.zeros(n, dtype=bool)
     labeled[foci] = True
     Z_foci = Z[foci]

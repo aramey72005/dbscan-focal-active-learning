@@ -17,6 +17,7 @@ Runs:
     RND  random foci, then the same loop as R4 (does pre-clustering help at all?)
     GMM  Gaussian mixture foci on the same input as K-Means, then the same loop as R4
     DB-ms8  R5 with DBSCAN min_samples = 8 (2 x its 4 features) instead of 16
+    KM-b1000, DB-b1000, GMM-b1000, RND-b1000   R4, R5, GMM and RND stopped at 1,000 labels
     KM-k<n>, DB-k<n>     R4 and R5 with n foci instead of 200 (ablation on k)
     KM-iter, DB-iter     R4 and R5, re-selecting the foci from the unlabeled rows each round
 
@@ -64,6 +65,9 @@ FOCI_COUNTS = [50, 100, 500, 1000, 2000]  # k = 200 is R4 and R5
 for k in FOCI_COUNTS:
     RUNS[f"KM-k{k}"] = {**RUNS["R4"], "n_foci": k}
     RUNS[f"DB-k{k}"] = {**RUNS["R5"], "n_foci": k}
+SMALL_BUDGET = 1_000
+for name, base in [("KM", "R4"), ("DB", "R5"), ("GMM", "GMM"), ("RND", "RND")]:
+    RUNS[f"{name}-b{SMALL_BUDGET}"] = {**RUNS[base], "budget": SMALL_BUDGET}
 RUNS["KM-iter"] = {**RUNS["R4"], "refresh": True}
 RUNS["DB-iter"] = {**RUNS["R5"], "refresh": True}
 # Spec §5: the same small grid for every run (the paper does not give its grid).
@@ -95,7 +99,7 @@ def training_rows(spec, Z, y, seed, al_log, foci_info):
     if spec.get("refresh"):
         # n_init=1: one K-Means start per round, since the loop re-clusters about 20 times.
         refresh = lambda Z_u, rnd: select_foci(spec["method"], Z_u, n_foci=n_foci, seed=seed + rnd, n_init=1)
-    return run_focal_al(Z, y, foci, spec["variant"], seed=seed, log=al_log, refresh_foci=refresh)
+    return run_focal_al(Z, y, foci, spec["variant"], seed=seed, log=al_log, refresh_foci=refresh, budget=spec.get("budget"))
 
 
 def fit_final(Z_train, y_train, Z_val, y_val, seed):
