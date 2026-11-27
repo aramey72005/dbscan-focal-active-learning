@@ -88,7 +88,7 @@ def allocate(sizes, n):
     return quota
 
 
-def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=None, info=None):
+def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=None, info=None, min_samples=DBSCAN_MIN_SAMPLES):
     """Our method: DBSCAN on the continuous features in z-score space (spec §4).
 
     Exactly n_foci: up to n_noise spread-out noise points (default 25% of n_foci),
@@ -98,8 +98,8 @@ def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=None, info=None):
     if n_noise is None:
         n_noise = int(n_foci * NOISE_FOCI_SHARE)
     X = Z[:, DBSCAN_INPUT]
-    eps = knee(k_distances(X, DBSCAN_MIN_SAMPLES))
-    labels = DBSCAN(eps=eps, min_samples=DBSCAN_MIN_SAMPLES).fit_predict(X)
+    eps = knee(k_distances(X, min_samples))
+    labels = DBSCAN(eps=eps, min_samples=min_samples).fit_predict(X)
     rng = np.random.default_rng(seed)
 
     noise = np.flatnonzero(labels == -1)
@@ -117,7 +117,7 @@ def dbscan_foci(Z, n_foci=N_FOCI, seed=0, n_noise=None, info=None):
     if info is not None:
         info.update(
             eps=round(eps, 4),
-            min_samples=DBSCAN_MIN_SAMPLES,
+            min_samples=min_samples,
             n_clusters=len(clusters),
             noise_rate=round(float((labels == -1).mean()), 4),
             largest_cluster_share=round(float(sizes.max() / len(labels)), 4),
@@ -172,6 +172,8 @@ METHODS = {
     "kmeans": kmeans_foci,
     "dbscan": dbscan_foci,
     "dbscan_no_noise": partial(dbscan_foci, n_noise=0),
+    # min_samples = 2 x the 4 clustering features, instead of 2 x all 8.
+    "dbscan_ms8": partial(dbscan_foci, min_samples=8),
 }
 
 

@@ -1,5 +1,6 @@
 ,accuracy,accuracy,precision,precision,recall,recall,f1,f1,pr_auc,pr_auc,diabetic_share_train,diabetic_share_train,total_s,total_s
 ,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std
 run,,,,,,,,,,,,,,
+DB-ms8,0.9637,0.0001,0.9523,0.0039,0.496,0.0025,0.6522,0.0017,0.7511,0.0023,0.3079,0.0012,26.8,2.4321
 GMM,0.9634,0.0003,0.9468,0.0055,0.495,0.0031,0.6501,0.003,0.7404,0.0215,0.3014,0.0121,140.02,41.7115
 RND,0.9632,0.0007,0.9337,0.0237,0.5003,0.0047,0.6514,0.0023,0.7467,0.0056,0.3075,0.0011,26.68,4.0972

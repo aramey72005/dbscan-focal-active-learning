@@ -9,7 +9,8 @@ Checklist for finishing the project, based on the instructor's proposal feedback
 - [x] **GMM foci.** Gaussian mixture clustering, the paper's other suggested method, 5 seeds. *(feedback: try other algorithms)*
   Result (`results/alternatives/`): recall 0.495, F1 0.650, PR-AUC 0.740, the same as K-Means, DBSCAN and random foci. No difference from K-Means or DBSCAN is significant. Against random, recall is 0.005 lower (p = 0.02, unadjusted for multiple comparisons, about 3 patients). Same input as K-Means (8 features, L2-normalized), 200 full-covariance components; all converged, none empty.
 - [ ] **Agglomerative foci** (optional). A third clustering method, 5 seeds. *(feedback: try other algorithms)*
-- [ ] **DBSCAN `min_samples` check.** Rerun DBSCAN with `min_samples` = 8 (2 × 4 features) to see if 16 matters. *(presentation question: where did hyperparameters come from)*
+- [x] **DBSCAN `min_samples` check.** Rerun DBSCAN with `min_samples` = 8 (2 × 4 features) to see if 16 matters. *(presentation question: where did hyperparameters come from)*
+  Result (`results/alternatives/`, run `DB-ms8`): on the full pool, 32 clusters and 3.6% noise (vs. 16 clusters and 3.2% with 16); foci about 23% diabetic. Recall 0.496, F1 0.652, PR-AUC 0.751, the same as R5 (F1 0.648) and R4 (F1 0.651); no difference is significant (p > 0.1). The choice of 16 doesn't affect the conclusion.
 - [ ] **Small label budget** (optional). Stop at about 1,000 labels to see if foci matter more with fewer labels.
 - [ ] **Second dataset** (optional). PIMA: ceiling first, then DBSCAN pre-check, then K-Means vs. DBSCAN vs. random.
 - [ ] **Update the comparison notebook and slide** with the new runs.

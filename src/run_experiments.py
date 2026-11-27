@@ -16,6 +16,7 @@ Runs:
     R6   DBSCAN focal AL, `paper` variant (compare with R3)
     RND  random foci, then the same loop as R4 (does pre-clustering help at all?)
     GMM  Gaussian mixture foci on the same input as K-Means, then the same loop as R4
+    DB-ms8  R5 with DBSCAN min_samples = 8 (2 x its 4 features) instead of 16
     KM-k<n>, DB-k<n>     R4 and R5 with n foci instead of 200 (ablation on k)
     KM-iter, DB-iter     R4 and R5, re-selecting the foci from the unlabeled rows each round
 
@@ -56,6 +57,7 @@ RUNS = {
     "R6": {"sampler": "focal", "method": "dbscan", "variant": "paper"},
     "RND": {"sampler": "focal", "method": "random", "variant": "realistic"},
     "GMM": {"sampler": "focal", "method": "gmm", "variant": "realistic"},
+    "DB-ms8": {"sampler": "focal", "method": "dbscan_ms8", "variant": "realistic"},
 }
 BASELINE_RUNS = ["R1", "R2", "R3", "R4"]
 FOCI_COUNTS = [50, 100, 500, 1000, 2000]  # k = 200 is R4 and R5
