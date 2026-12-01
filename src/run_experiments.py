@@ -76,6 +76,7 @@ PAPER_TABLE3 = {"accuracy": 0.9741, "precision": 0.9806, "recall": 0.9470, "f1":
 
 
 def load(dev):
+    """Load the pool, validation and test sets as (features, labels); --dev uses the 10,000-row sample as the pool."""
     pool = pd.read_csv(DATA_DIR / "pool.csv")
     if dev:
         ids = pd.read_csv(DATA_DIR / "dev_subset_ids.csv")["row_id"]
@@ -86,6 +87,7 @@ def load(dev):
 
 
 def training_rows(spec, Z, y, seed, al_log, foci_info):
+    """Return the pool rows a run trains its final model on: all of them, a random 20%, or the active learning result."""
     if spec["sampler"] == "full":
         return np.arange(len(y))
     if spec["sampler"] == "random":
@@ -115,6 +117,7 @@ def fit_final(Z_train, y_train, Z_val, y_val, seed):
 
 
 def evaluate(model, Z, y):
+    """Test-set metrics for the positive (diabetic) class."""
     pred = model.predict(Z)
     prob = model.predict_proba(Z)[:, 1]
     # float(): older scikit-learn returns numpy scalars, which print as np.float64(...)
@@ -128,6 +131,7 @@ def evaluate(model, Z, y):
 
 
 def main():
+    """Parse the command line, run each requested experiment and seed, and save runs.csv and summary.csv."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", nargs="+", default=BASELINE_RUNS, choices=list(RUNS))
     parser.add_argument("--seeds", nargs="+", type=int, default=SEEDS)

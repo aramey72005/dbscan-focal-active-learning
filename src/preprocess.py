@@ -56,6 +56,7 @@ SMOKING_CODES = {"never": 0, "former": 1, "ever": 2, "not current": 3, "current"
 
 
 def load_raw(path=RAW_PATH):
+    """Read the raw CSV, check its columns, drop the name/ID columns and add a row_id."""
     df = pd.read_csv(path)
     expected = set(FEATURES + [TARGET] + DROP_COLUMNS)
     if set(df.columns) != expected:
@@ -99,6 +100,7 @@ def remove_iqr_outliers(df, log):
 
 
 def clean(df, log):
+    """Apply the paper's cleaning steps in order and record how many rows each removes."""
     n_missing = int(df[FEATURES + [TARGET]].isna().sum().sum())
     if n_missing:
         raise ValueError(f"Found {n_missing} missing values; the paper reports none.")
@@ -115,6 +117,7 @@ def clean(df, log):
 
 
 def encode(df):
+    """Turn gender and smoking history into numbers; fail if an unknown category appears."""
     df = df.copy()
     df["gender"] = df["gender"].map(GENDER_CODES)
     df["smoking_history"] = df["smoking_history"].map(SMOKING_CODES)
@@ -126,6 +129,7 @@ def encode(df):
 
 
 def split(df):
+    """Stratified 70/15/15 split into training pool, validation and test sets."""
     pool, rest = train_test_split(
         df, test_size=VAL_SIZE + TEST_SIZE, stratify=df[TARGET], random_state=SPLIT_SEED
     )
@@ -136,12 +140,14 @@ def split(df):
 
 
 def fit_scaler(train):
+    """Mean and standard deviation of each feature, from the training pool only."""
     mean = train[FEATURES].mean()
     std = train[FEATURES].std(ddof=0)
     return {f: {"mean": float(mean[f]), "std": float(std[f])} for f in FEATURES}
 
 
 def add_scaled(df, scaler):
+    """Add z-scored copies of the features (columns prefixed z_)."""
     df = df.copy()
     for f in FEATURES:
         df[f"z_{f}"] = (df[f] - scaler[f]["mean"]) / scaler[f]["std"]
@@ -149,6 +155,7 @@ def add_scaled(df, scaler):
 
 
 def main():
+    """Run the whole preprocessing step and write everything to data/processed/."""
     log = {}
     df = encode(clean(load_raw(), log))
     log["rows_after_cleaning"] = len(df)

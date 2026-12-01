@@ -178,6 +178,7 @@ METHODS = {
 
 
 def select_foci(method, Z, n_foci=N_FOCI, seed=0, info=None, n_init=10):
+    """Run the chosen selection method and check it returned exactly n_foci different patients."""
     kwargs = {"n_init": n_init} if method == "kmeans" else {"info": info}
     foci = METHODS[method](Z, n_foci=n_foci, seed=seed, **kwargs)
     if len(set(foci)) != n_foci:
